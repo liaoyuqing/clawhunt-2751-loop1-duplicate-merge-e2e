@@ -14,8 +14,8 @@
     "cross_tenant_merge_status": 404,
     "duplicate_phone_candidates": 2,
     "list_ids_after_merge": [
-      "7601af6d-d81e-4559-bd40-e9a66c2f1dc9",
-      "d80834cb-dea1-4fa5-8243-4e220808f96d"
+      "0e06b680-4c3a-4428-a0df-07b355bb6500",
+      "90c46d9f-aa94-403c-bfd0-d199d1e094ea"
     ],
     "merge_audit_rows_added": 1,
     "merge_counts_after": {
@@ -35,9 +35,9 @@
     "merge_self_status": 422,
     "merge_shared_tag_total": 3,
     "merged_detail_status": 410,
-    "screenshot::step1-dedupe-blocking": 37604,
-    "screenshot::step2-suspected-dialog": 44289,
-    "screenshot::step3-merge-dialog": 60686,
+    "screenshot::step1-dedupe-blocking": 36939,
+    "screenshot::step2-suspected-dialog": 43790,
+    "screenshot::step3-merge-dialog": 61123,
     "second_merge_status": 404,
     "step1_blocking_status": 409,
     "step1_companies_after_block": 1,
