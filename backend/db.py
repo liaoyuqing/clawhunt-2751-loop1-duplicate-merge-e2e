@@ -9,6 +9,33 @@ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 DEFAULT_URL = "sqlite:///./.data/loop1.db"
 
+# SQLAlchemy picks a DBAPI from the scheme. A bare `postgresql://` resolves to psycopg2,
+# which this project does not install, so the scheme is rewritten to the psycopg 3 driver.
+_SCHEME_ALIASES = {
+    "postgres": "postgresql+psycopg",
+    "postgresql": "postgresql+psycopg",
+    "postgresql+psycopg": "postgresql+psycopg",
+    "postgresql+psycopg2": "postgresql+psycopg2",
+}
+
+
+def normalise_url(url: str) -> str:
+    """Rewrite a PostgreSQL URL to the psycopg 3 driver and reject unknown schemes.
+
+    `postgresql://u:p@h:5432/db` becomes `postgresql+psycopg://u:p@h:5432/db`, which is the
+    form this project's requirements actually install. A scheme that is neither SQLite nor
+    PostgreSQL raises immediately instead of failing later inside the driver.
+    """
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        raise ValueError(f"DATABASE_URL is missing a scheme: {url[:24]}")
+    lowered = scheme.lower()
+    if lowered == "sqlite" or lowered.startswith("sqlite+"):
+        return url
+    if lowered in _SCHEME_ALIASES:
+        return f"{_SCHEME_ALIASES[lowered]}://{rest}"
+    raise ValueError(f"unsupported DATABASE_URL scheme: {scheme}")
+
 
 class Base(DeclarativeBase):
     """Declarative base shared by every table in this stub."""
@@ -22,7 +49,7 @@ _url: str | None = None
 def configure(url: str | None = None) -> str:
     """Create (or recreate) the engine. Safe to call once per process."""
     global _engine, _factory, _url
-    target = url or os.environ.get("DATABASE_URL") or DEFAULT_URL
+    target = normalise_url(url or os.environ.get("DATABASE_URL") or DEFAULT_URL)
     if _engine is not None:
         _engine.dispose()
     kwargs: dict = {"future": True, "pool_pre_ping": True}

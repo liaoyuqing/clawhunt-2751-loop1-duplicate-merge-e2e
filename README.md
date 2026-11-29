@@ -31,6 +31,15 @@
 | `DATABASE_URL` | `sqlite:///./.data/loop1.db` | 测试自己会改写成临时目录的一次性库；手工起服务时才用到默认值 |
 | `PLAYWRIGHT_BROWSERS_PATH` | Playwright 默认目录 | 浏览器已装在其它位置时指向它 |
 
+`DATABASE_URL` 支持两种形态，写法与驱动严格对应：
+
+| 形态 | 示例值 | 说明 |
+| --- | --- | --- |
+| SQLite | `sqlite:///./.data/loop1.db` | 默认，零配置 |
+| PostgreSQL | `postgresql+psycopg://用户名:口令@主机:5432/库名` | `+psycopg` 是 psycopg 3 驱动 |
+
+`backend/db.py` 里的 `normalise_url()` 会把裸 `postgresql://` 或 `postgres://` 自动改写成 `postgresql+psycopg://`，因为项目只装 psycopg 3（不是 psycopg2）；其它不认识的 scheme 直接报错，不会带病连库。表结构由 `backend.db.create_all()` 在建库后创建，`python -m backend` 启动时自动执行。
+
 手工把桩跑起来看页面：
 
     python -m backend                                 # 本机 8000 端口，企业录入页 /crm/companies/new?org_id=org-demo
