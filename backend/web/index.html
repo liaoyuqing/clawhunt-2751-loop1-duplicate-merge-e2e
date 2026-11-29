@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>会员空间工作台 · 示例租户（虚构数据）</title>
+<style>
+  :root { --line:#dcdfe6; --brand:#0052d9; }
+  body { font-family: "Microsoft YaHei", system-ui, sans-serif; margin: 0; background:#f5f7fa; color:#1f2329; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:12px 24px; font-weight:600; }
+  main { display:grid; grid-template-columns: 440px 1fr; gap:16px; padding:16px 24px; }
+  section { background:#fff; border:1px solid var(--line); border-radius:6px; padding:16px; margin-bottom:16px; }
+  h2 { font-size:15px; margin:0 0 12px; }
+  label { display:block; font-size:12px; color:#4b5563; margin:8px 0 4px; }
+  input, select { width:100%; box-sizing:border-box; padding:6px 8px; border:1px solid var(--line); border-radius:4px; }
+  button { margin-top:12px; padding:6px 14px; border-radius:4px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  button.primary { background:var(--brand); border-color:var(--brand); color:#fff; }
+  button[disabled] { opacity:.5; cursor:not-allowed; }
+  .dialog { border:1px solid #f5a623; background:#fffbe6; border-radius:6px; padding:12px; margin-top:12px; display:none; }
+  .dialog.blocking { border-color:#d93026; background:#fff1f0; }
+  .dialog.show { display:block; }
+  .dialog p { margin:0 0 8px; font-size:13px; }
+  .dialog a { color:var(--brand); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  pre { background:#0f172a; color:#e2e8f0; padding:10px; border-radius:4px; font-size:12px; overflow:auto; max-height:260px; }
+  .banner { margin-top:12px; font-size:13px; color:#0e7a3c; }
+  .muted { color:#6b7280; font-size:12px; }
+  .tag { display:inline-block; background:#eef3ff; color:#0052d9; border-radius:10px; padding:0 8px; font-size:12px; margin-right:4px; }
+</style>
+</head>
+<body>
+<header>会员空间工作台 · 示例租户（虚构数据）</header>
+<main>
+  <div>
+    <section>
+      <h2>新建企业</h2>
+      <label for="company-name">企业名称</label>
+      <input id="company-name" data-testid="company-name" />
+      <label for="credit-code">统一社会信用代码</label>
+      <input id="credit-code" data-testid="credit-code" />
+      <label for="company-province">所属省份</label>
+      <select id="company-province"><option value="示例省">示例省</option><option value="样例省">样例省</option></select>
+      <label for="company-industry">所属行业</label>
+      <select id="company-industry"><option value="示例行业">示例行业</option><option value="样例行业">样例行业</option></select>
+      <button id="company-save" class="primary" data-testid="company-save">保存</button>
+      <div id="dedupe-dialog" class="dialog" data-testid="dedupe-dialog" role="dialog">
+        <p id="dedupe-message" data-testid="dedupe-message"></p>
+        <p id="dedupe-existing"></p>
+        <button id="dedupe-confirm" data-testid="dedupe-confirm" hidden>确认保存</button>
+        <button id="dedupe-cancel" data-testid="dedupe-cancel">取消</button>
+      </div>
+      <div id="company-banner" class="banner" data-testid="company-banner"></div>
+    </section>
+
+    <section>
+      <h2>录入联系人</h2>
+      <label for="contact-name">姓名</label>
+      <input id="contact-name" data-testid="contact-name" />
+      <label for="contact-phone">手机号</label>
+      <input id="contact-phone" data-testid="contact-phone" />
+      <button id="contact-save" class="primary" data-testid="contact-save">保存联系人</button>
+      <div id="merge-dialog" class="dialog" data-testid="merge-dialog" role="dialog">
+        <p id="merge-message" data-testid="merge-message"></p>
+        <div id="merge-list"></div>
+        <button id="merge-confirm" class="primary" data-testid="merge-confirm">合并到选中联系人</button>
+        <button id="merge-cancel" data-testid="merge-cancel">取消</button>
+      </div>
+      <div id="contact-banner" class="banner" data-testid="contact-banner"></div>
+    </section>
+  </div>
+
+  <div>
+    <section>
+      <h2>联系人列表</h2>
+      <table>
+        <thead><tr><th>姓名</th><th>手机号</th><th>标签</th><th>ID</th></tr></thead>
+        <tbody id="contact-list" data-testid="contact-list"></tbody>
+      </table>
+      <p class="muted" id="contact-count" data-testid="contact-count"></p>
+    </section>
+    <section>
+      <h2>合并后保留方链路（互动 / 报名 / 标签）</h2>
+      <pre id="merged-json" data-testid="merged-json">-</pre>
+    </section>
+    <section>
+      <h2>审计日志（merge 记录）</h2>
+      <pre id="audit-json" data-testid="audit-json">[]</pre>
+    </section>
+  </div>
+</main>
+<script>
+const org = new URLSearchParams(location.search).get("org_id") || "org-demo";
+const withOrg = (url) => url + (url.includes("?") ? "&" : "?") + "org_id=" + encodeURIComponent(org);
+const $ = (id) => document.getElementById(id);
+const DESCRIPTION = new URLSearchParams(location.search).get("desc");
+if (DESCRIPTION) { $("company-name").value = DESCRIPTION; }
+
+async function refreshContacts() {
+  const rows = await (await fetch(withOrg("/api/crm/contacts"))).json();
+  const body = $("contact-list");
+  body.innerHTML = "";
+  for (const row of rows) {
+    const tr = document.createElement("tr");
+    tr.dataset.contactId = row.id;
+    tr.innerHTML = "<td></td><td></td><td></td><td></td>";
+    tr.children[0].textContent = row.name;
+    tr.children[1].textContent = row.phone;
+    tr.children[2].textContent = (row.tags || []).join(" / ");
+    tr.children[3].textContent = row.id;
+    body.appendChild(tr);
+  }
+  $("contact-count").textContent = "共 " + rows.length + " 条（不含已合并）";
+}
+
+async function refreshAudit() {
+  const rows = await (await fetch(withOrg("/api/audit/logs?action=contact.merge"))).json();
+  $("audit-json").textContent = JSON.stringify(rows, null, 2);
+}
+
+async function refreshMerged() {
+  const rows = await (await fetch(withOrg("/api/audit/logs?action=contact.merge"))).json();
+  if (rows.length === 0) { $("merged-json").textContent = "-"; return; }
+  const keepId = rows[rows.length - 1].keep_id;
+  const detail = await (await fetch(withOrg("/api/crm/contacts/" + keepId + "/timeline"))).json();
+  $("merged-json").textContent = JSON.stringify(detail, null, 2);
+}
+
+let pendingCompany = null;
+$("company-save").addEventListener("click", async () => {
+  const name = $("company-name").value.trim();
+  const credit = $("credit-code").value.trim();
+  const result = await (await fetch(withOrg("/api/crm/companies/check?credit_code=" + encodeURIComponent(credit) + "&name=" + encodeURIComponent(name)))).json();
+  if (result.level === "none") { await saveCompany(false); return; }
+  pendingCompany = result;
+  const dialog = $("dedupe-dialog");
+  dialog.classList.toggle("blocking", result.level === "blocking");
+  dialog.classList.add("show");
+  $("dedupe-message").textContent = result.message;
+  $("dedupe-existing").innerHTML = "";
+  for (const match of result.matches) {
+    const p = document.createElement("p");
+    p.dataset.testid = "dedupe-existing-item";
+    const a = document.createElement("a");
+    a.href = withOrg("/crm/companies/" + match.id);
+    a.dataset.testid = "dedupe-existing-link";
+    a.dataset.companyId = match.id;
+    a.textContent = "查看已存在企业：" + match.name;
+    p.appendChild(a);
+    $("dedupe-existing").appendChild(p);
+  }
+  $("dedupe-confirm").hidden = result.level !== "suspected";
+  $("company-save").disabled = true;
+});
+
+$("dedupe-cancel").addEventListener("click", () => {
+  $("dedupe-dialog").classList.remove("show");
+  $("company-save").disabled = false;
+  pendingCompany = null;
+});
+
+$("dedupe-confirm").addEventListener("click", async () => {
+  $("dedupe-dialog").classList.remove("show");
+  $("company-save").disabled = false;
+  await saveCompany(true);
+});
+
+async function saveCompany(confirmed) {
+  const response = await fetch(withOrg("/api/crm/companies"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      name: $("company-name").value.trim(),
+      credit_code: $("credit-code").value.trim(),
+      province: $("company-province").value,
+      industry: $("company-industry").value,
+      confirmed_duplicate: confirmed,
+    }),
+  });
+  if (response.ok) {
+    const row = await response.json();
+    $("company-banner").textContent = "已保存：" + row.name + "（" + row.id + "）";
+    $("company-banner").dataset.companyId = row.id;
+    $("company-banner").dataset.saved = "1";
+  } else {
+    const body = await response.json();
+    $("company-banner").dataset.saved = "0";
+    $("company-banner").textContent = "保存失败：" + (body.detail && body.detail.message ? body.detail.message : response.status);
+  }
+}
+
+let mergeCandidates = [];
+$("contact-save").addEventListener("click", async () => {
+  const phone = $("contact-phone").value.trim();
+  const found = await (await fetch(withOrg("/api/crm/contacts/duplicates?phone=" + encodeURIComponent(phone)))).json();
+  if (found.length === 0) { await saveContact(); return; }
+  mergeCandidates = found;
+  $("merge-dialog").classList.add("show");
+  $("merge-message").textContent = "该手机号已存在联系人，可合并：" + found.length + " 条候选。";
+  const list = $("merge-list");
+  list.innerHTML = "";
+  found.forEach((row, index) => {
+    const label = document.createElement("label");
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "keep";
+    radio.value = row.id;
+    radio.dataset.testid = "merge-candidate";
+    radio.checked = index === 0;
+    label.appendChild(radio);
+    label.appendChild(document.createTextNode(row.name + " · " + row.id));
+    list.appendChild(label);
+  });
+});
+
+$("merge-cancel").addEventListener("click", () => {
+  $("merge-dialog").classList.remove("show");
+});
+
+$("merge-confirm").addEventListener("click", async () => {
+  const picked = document.querySelector('input[name="keep"]:checked');
+  if (!picked) return;
+  const keepId = picked.value;
+  const loserId = mergeCandidates.find((row) => row.id !== keepId).id;
+  const response = await fetch(withOrg("/api/crm/contacts/merge"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ keep_id: keepId, merge_id: loserId }),
+  });
+  const body = await response.json();
+  $("merge-dialog").classList.remove("show");
+  $("contact-banner").textContent = response.ok
+    ? "已合并：保留 " + body.keep_id + "，被合并 " + body.merged_id
+    : "合并失败：" + JSON.stringify(body.detail);
+  await refreshContacts();
+  await refreshMerged();
+  await refreshAudit();
+});
+
+async function saveContact() {
+  const response = await fetch(withOrg("/api/crm/contacts"), {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name: $("contact-name").value.trim(), phone: $("contact-phone").value.trim() }),
+  });
+  const body = await response.json();
+  $("contact-banner").textContent = response.ok ? "已保存联系人：" + body.id : "保存失败";
+  await refreshContacts();
+  await refreshAudit();
+}
+
+refreshContacts();
+refreshMerged();
+refreshAudit();
+</script>
+</body>
+</html>
