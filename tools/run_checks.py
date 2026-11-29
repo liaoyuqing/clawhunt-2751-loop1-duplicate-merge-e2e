@@ -37,7 +37,7 @@ def main() -> int:
     )
     combined = (completed.stdout or b"").decode("utf-8", "replace")
     combined += (completed.stderr or b"").decode("utf-8", "replace")
-    (CHECKS / "pytest.log").write_text(combined, encoding="utf-8")
+    (CHECKS / "pytest.log").write_text(combined, encoding="utf-8", newline="\n")
 
     summary = [line for line in combined.splitlines() if " passed" in line or " failed" in line]
     wanted = ["EXIT_CODE", "PYTEST_SUMMARY", "ASSERTIONS_BYTES", "SCREENSHOTS"]

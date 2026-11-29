@@ -118,5 +118,7 @@ def pytest_sessionfinish(session, exitstatus):
     CHECKS_DIR.mkdir(parents=True, exist_ok=True)
     payload = {"exitstatus": exitstatus, "measured": MEASURED}
     (CHECKS_DIR / "assertions.json").write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True), encoding="utf-8"
+        json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+        newline="\n",
     )
